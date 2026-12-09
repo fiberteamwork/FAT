@@ -23,7 +23,7 @@ window.dashboardAuthReady = new Promise(function () {});
 </script>
 <script src="./resources/xlsx-lite.js"></script>
 <script src="./resources/ol.js"></script>
-<script src="./resources/customer-map.js?v=20261116.10"></script>
+<script src="./resources/customer-map.js?v=20261209.1"></script>
 <script>
 (async function () {
     const out = document.getElementById('out');
@@ -55,6 +55,13 @@ window.dashboardAuthReady = new Promise(function () {});
     // fallback teks tanpa emoji
     ok('fallback teks "Port Available"', getFATSymbolKey({ status: 'Port Available' }) === 'available', getFATSymbolKey({ status: 'Port Available' }));
     ok('fallback teks "Belum Ada Data"', getFATSymbolKey({ status: 'Belum Ada Data' }) === 'noData', getFATSymbolKey({ status: 'Belum Ada Data' }));
+    ok('fallback status ODC FDT tanpa emoji memakai simbol buku',
+        getFATSymbolKey({ dataType: 'FDT', status: 'Port ODC Available' }) === 'availableBook' &&
+        getFATSymbolKey({ dataType: 'FDT', status: 'Port ODC Full' }) === 'fullBook',
+        JSON.stringify([
+            getFATSymbolKey({ dataType: 'FDT', status: 'Port ODC Available' }),
+            getFATSymbolKey({ dataType: 'FDT', status: 'Port ODC Full' })
+        ]));
     // fallback via dataFatFull ketika .status kosong
     ok('baca dari dataFatFull["Status FAT"]', getFATSymbolKey({ dataFatFull: { 'Status FAT': 'Port Full📕' } }) === 'fullBook', getFATSymbolKey({ dataFatFull: { 'Status FAT': 'Port Full📕' } }));
     ok('baca dari dataFatFull["Status FDT"]', getFATSymbolKey({ dataFatFull: { 'Status FDT': 'Port Full📕' } }) === 'fullBook', getFATSymbolKey({ dataFatFull: { 'Status FDT': 'Port Full📕' } }));
@@ -260,18 +267,17 @@ window.dashboardAuthReady = new Promise(function () {});
         'CITY': 'KOTA SURABAYA',
         'PROVINCE': 'JAWA TIMUR',
         'SITE_ID': 'SITE-FDT-01',
-        'IOH BUSINESS AREA': 'EAST',
-        'CLUSTER NAME': 'SURABAYA',
-        'FDT CODE SURVEY': 'FDT-01',
+        'CLUSTER_NAME': 'SURABAYA',
+        'FDT_CODE SURVEY': 'FDT-01',
         'Check ID FDT': 'CHECK-FDT-01',
-        'FDT LATITUDE': '-7.27497007',
-        'FDT LONGITUDE': '112.75278714',
+        'FAT_LATITUDE': '-7.27497007',
+        'FAT_LONGITUDE': '112.75278714',
         'Update FDT': '2026-11-03',
         'Jumlah Splitter': '4',
+        'Tipe Splitter': '["1:8","1:8","1:8","1:8"]',
         'Total Port': '16',
         'Total Used ': '9',
         'Total Idle ': '7',
-        'Sourch Data': 'Ho_W44',
         'Status FAT': 'Port Full📕'
     };
     const fdtMapping = resolveFATHeaders([fdtRow]);
@@ -287,17 +293,16 @@ window.dashboardAuthReady = new Promise(function () {});
     const fdtHeaders = Array.from(fdtPopup.querySelectorAll('.fat-details-table th'), cell => cell.textContent.trim());
     const fdtValues = Array.from(fdtPopup.querySelectorAll('.fat-details-table tbody td'), cell => cell.textContent.trim());
     const expectedFdtHeaders = [
-        'CITY', 'PROVINCE', 'SITE ID', 'IOH BUSINESS AREA', 'CLUSTER NAME',
-        'FDT CODE SURVEY', 'Check ID FDT', 'FDT LATITUDE', 'FDT LONGITUDE', 'Update FDT', 'Sourch Data'
+        'CITY', 'PROVINCE', 'SITE_ID', 'CLUSTER_NAME', 'FDT_CODE SURVEY',
+        'Check ID FDT', 'FAT_LATITUDE', 'FAT_LONGITUDE', 'Update FDT'
     ];
     ok('popup marker FDT mengikuti label kolom workbook',
         fdtCustomer.dataType === 'FDT' &&
-        JSON.stringify(fdtRows.map(row => row.label)) === JSON.stringify(expectedFdtHeaders) &&
-        fdtRows[fdtRows.length - 1]?.value === 'Ho_W44',
+        JSON.stringify(fdtRows.map(row => row.label)) === JSON.stringify(expectedFdtHeaders),
         JSON.stringify({ dataType: fdtCustomer.dataType, rows: fdtRows }));
     ok('tabel marker FDT menampilkan splitter dan status FDT',
-        JSON.stringify(fdtHeaders) === JSON.stringify(['Jumlah Splitter', 'Total Port', 'Total Used', 'Total Idle', 'Status FAT']) &&
-        JSON.stringify(fdtValues) === JSON.stringify(['4', '16', '9', '7', 'Port Full📕']),
+        JSON.stringify(fdtHeaders) === JSON.stringify(['Jumlah Splitter', 'Tipe Splitter', 'Total Port', 'Total Used', 'Total Idle', 'Status FAT']) &&
+        JSON.stringify(fdtValues) === JSON.stringify(['4', '["1:8","1:8","1:8","1:8"]', '16', '9', '7', 'Port Full📕']),
         JSON.stringify({ headers: fdtHeaders, values: fdtValues }));
     fdtPopup.remove();
 
@@ -309,7 +314,7 @@ window.dashboardAuthReady = new Promise(function () {});
         'FAT LONGITUDE': '112.900000',
         'Update FAT': '2025-01-01',
         'Status FAT': 'Port ODC Full📕',
-        'FDT CODE SURVEY': 'FDT-CURRENT',
+        'FDT_CODE SURVEY': 'FDT-CURRENT',
         'Check ID FDT': 'CHECK-FDT-CURRENT',
         'FDT LATITUDE': '-7.27497007',
         'FDT LONGITUDE': '112.75278714',
@@ -331,14 +336,27 @@ window.dashboardAuthReady = new Promise(function () {});
     const workbookResponse = await fetch('./data/Data FAT Full.xlsx');
     if (!workbookResponse.ok) throw new Error('Data FAT Full.xlsx gagal dimuat untuk uji marker.');
     const workbook = await XLSXLite.read(await workbookResponse.arrayBuffer());
+    const normalizeWorkbookHeader = value => String(value ?? '')
+        .toLowerCase()
+        .replace(/_/g, ' ')
+        .replace(/[^a-z0-9 ]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const getRowValue = (row, ...headers) => {
+        const aliases = new Set(headers.map(normalizeWorkbookHeader));
+        const key = Object.keys(row).find(item => aliases.has(normalizeWorkbookHeader(item)));
+        return key ? String(row[key] ?? '').trim() : '';
+    };
     const verifyWorkbookSheet = (sheetName, expectedDetailHeaders, expectedPortHeaders) => {
         const rows = XLSXLite.sheetToObjects(workbook.sheets[sheetName]);
-        const source = rows.find(row =>
-            row['CITY'] && row['SITE ID'] &&
-            row[sheetName === 'FAT' ? 'FAT CODE OLD' : 'FDT CODE SURVEY'] &&
-            row[sheetName === 'FAT' ? 'FAT LATITUDE' : 'FDT LATITUDE'] &&
-            row[sheetName === 'FAT' ? 'FAT LONGITUDE' : 'FDT LONGITUDE']
-        );
+        const source = rows.find(row => {
+            const isFdt = sheetName === 'FDT';
+            return getRowValue(row, 'CITY') &&
+                getRowValue(row, 'SITE ID', 'SITE_ID') &&
+                getRowValue(row, isFdt ? 'FDT CODE SURVEY' : 'FAT CODE OLD') &&
+                getRowValue(row, isFdt ? 'FDT LATITUDE' : 'FAT LATITUDE', 'FAT LATITUDE') &&
+                getRowValue(row, isFdt ? 'FDT LONGITUDE' : 'FAT LONGITUDE', 'FAT LONGITUDE');
+        });
         if (!source) throw new Error(`Sheet ${sheetName} tidak memiliki baris FAT/FDT lengkap untuk diuji.`);
 
         const mapping = resolveFATHeaders(rows);
@@ -355,18 +373,17 @@ window.dashboardAuthReady = new Promise(function () {});
         const details = detailRows.map(row => row.label);
         const ports = Array.from(popup.querySelectorAll('.fat-details-table th'), cell => cell.textContent.trim());
         const values = Array.from(popup.querySelectorAll('.fat-details-table tbody td'), cell => cell.textContent.trim());
-        const getSourceValue = header => {
-            const key = Object.keys(source).find(item => normalize(item) === normalize(header));
-            return key ? String(source[key] ?? '').trim() : '';
-        };
+        const getSourceValue = (...headers) => getRowValue(source, ...headers);
         const typeMatches = customer.dataType === sheetName;
         const headersMatch = JSON.stringify(details) === JSON.stringify(expectedDetailHeaders) &&
             JSON.stringify(ports) === JSON.stringify(expectedPortHeaders);
-        const sourceDataMatches = sheetName !== 'FDT' || detailRows.some(row =>
-            row.label === 'Sourch Data' && row.value === getSourceValue('Sourch Data')
-        );
+        const workbookOrderMatches = sheetName !== 'FDT' ||
+            JSON.stringify([...details, ...ports]) === JSON.stringify(Object.keys(source));
         const expectedValues = [
-            ...(sheetName === 'FDT' ? [getSourceValue('Jumlah Splitter')] : []),
+            ...(sheetName === 'FDT' ? [
+                getSourceValue('Jumlah Splitter'),
+                getSourceValue('Tipe Splitter')
+            ] : []),
             getSourceValue('Total Port'),
             getSourceValue('Total Used'),
             getSourceValue('Total Idle'),
@@ -376,12 +393,35 @@ window.dashboardAuthReady = new Promise(function () {});
         ];
         const valuesMatch = JSON.stringify(values) === JSON.stringify(expectedValues);
         ok(`popup marker memakai baris asli sheet ${sheetName}`,
-            typeMatches && headersMatch && valuesMatch && sourceDataMatches,
+            typeMatches && headersMatch && workbookOrderMatches && valuesMatch,
             JSON.stringify({ type: customer.dataType, details, ports, values }));
+        if (sheetName === 'FDT') {
+            const statusValue = getSourceValue('Status FDT', 'Status FAT');
+            const expectedSymbol = statusValue.includes('📕') ? 'fullBook' : 'availableBook';
+            const image = createMarkerStyle(customer).getImage();
+            const latitudeValue = detailRows.find(row => row.label === 'FAT_LATITUDE')?.value;
+            const longitudeValue = detailRows.find(row => row.label === 'FAT_LONGITUDE')?.value;
+            ok('marker FDT mengikuti status ODC dan koordinat header workbook',
+                customer.latitude === Number(getSourceValue('FDT LATITUDE', 'FAT LATITUDE')) &&
+                customer.longitude === Number(getSourceValue('FDT LONGITUDE', 'FAT LONGITUDE')) &&
+                latitudeValue === getSourceValue('FDT LATITUDE', 'FAT LATITUDE') &&
+                longitudeValue === getSourceValue('FDT LONGITUDE', 'FAT LONGITUDE') &&
+                getFATSymbolKey(customer) === expectedSymbol &&
+                image instanceof ol.style.RegularShape &&
+                FAT_STATUS_SYMBOL_CONFIG[expectedSymbol].shape === 'triangle',
+                JSON.stringify({
+                    latitude: customer.latitude,
+                    longitude: customer.longitude,
+                    popupLatitude: latitudeValue,
+                    popupLongitude: longitudeValue,
+                    symbol: getFATSymbolKey(customer),
+                    expectedSymbol
+                }));
+        }
         popup.remove();
     };
     verifyWorkbookSheet('FAT', expectedHeaders, ['Total Port', 'Total Used', 'Total Idle', 'Status FAT']);
-    verifyWorkbookSheet('FDT', expectedFdtHeaders, ['Jumlah Splitter', 'Total Port', 'Total Used', 'Total Idle', 'Status FAT']);
+    verifyWorkbookSheet('FDT', expectedFdtHeaders, ['Jumlah Splitter', 'Tipe Splitter', 'Total Port', 'Total Used', 'Total Idle', 'Status FAT']);
 
     lines.push('');
     lines.push('Ringkasan bentuk ter-render: ' + JSON.stringify(seen));
