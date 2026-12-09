@@ -4,7 +4,7 @@
    Separator : ;
    ========================================================= */
 
-console.log('[CUSTOMER_MAP] loaded version 20261103.4 (FAT/FDT XLSX)');
+console.log('[CUSTOMER_MAP] loaded version 20261209.1 (FAT/FDT XLSX)');
 
 const DATA_URL = "./data/Data FAT Full.xlsx?v=20261012.1";
 const ASIANET_SURABAYA_FOCUS = {
@@ -219,6 +219,8 @@ function getFATSymbolKey(customer) {
     if (s.includes("belum ada data") || s.includes("no data")) return "noData";
     if (s.includes("need update system") || s.includes("spliter fat")) return "needUpdateSystem";
     if (s.includes("need check") || s.includes("perlu pengecekan")) return "needCheck";
+    if (s.includes("odc") && (s.includes("available") || s.includes("avaible") || s.includes("idle"))) return "availableBook";
+    if (s.includes("odc") && (s.includes("full") || s.includes("penuh"))) return "fullBook";
     if (s.includes("available") || s.includes("avaible") || s.includes("idle")) return "available";
     if (s.includes("full") || s.includes("penuh")) return "full";
     return "unknown";
@@ -3055,7 +3057,9 @@ Number.isFinite(customer.longitude)
         'fat code old': ['fat code old', 'label fat old', 'label fat new', 'fdt code survey'],
         'check id fat': ['check id fat', 'check id fdt'],
         'fat latitude': ['fat latitude', 'fdt latitude', 'latitude'],
+        'fdt latitude': ['fdt latitude', 'fat latitude', 'latitude'],
         'fat longitude': ['fat longitude', 'fdt longitude', 'longitude'],
+        'fdt longitude': ['fdt longitude', 'fat longitude', 'longitude'],
         'site id': ['site id', 'siteid']
     };
     const findRawKey = header => {
@@ -3073,43 +3077,56 @@ Number.isFinite(customer.longitude)
         return text ? escapeHtml(text) : '-';
     };
     const isFdt = String(customer.dataType || '').toUpperCase() === 'FDT';
-    const markerDetails = [
-        ['CITY', getRawValue('CITY') || customer.city],
-        ['PROVINCE', getRawValue('PROVINCE')],
-        ['SITE ID', getRawValue('SITE ID') || customer.siteId],
-        ['IOH BUSINESS AREA', getRawValue('IOH BUSINESS AREA')],
-        ['CLUSTER NAME', getRawValue('CLUSTER NAME')],
-        [
-            isFdt ? 'FDT CODE SURVEY' : 'FAT CODE OLD',
-            getRawValue(isFdt ? 'FDT CODE SURVEY' : 'FAT CODE OLD') || customer.label || customer.username || idDisplay
-        ],
-        [isFdt ? 'Check ID FDT' : 'Check ID FAT', getRawValue(isFdt ? 'Check ID FDT' : 'Check ID FAT') || customer.id],
-        [isFdt ? 'FDT LATITUDE' : 'FAT LATITUDE', getRawValue(isFdt ? 'FDT LATITUDE' : 'FAT LATITUDE') || customer.latitude],
-        [isFdt ? 'FDT LONGITUDE' : 'FAT LONGITUDE', getRawValue(isFdt ? 'FDT LONGITUDE' : 'FAT LONGITUDE') || customer.longitude],
-        [isFdt ? 'Update FDT' : 'Update FAT', getRawValue(isFdt ? 'Update FDT' : 'Update FAT')],
-        ...(isFdt ? [
-            [getRawHeader('Source Data'), getRawValue('Source Data')]
-        ] : [
+    const markerDetails = isFdt
+        ? [
+            ['CITY', getRawValue('CITY') || customer.city],
+            ['PROVINCE', getRawValue('PROVINCE')],
+            [getRawHeader('SITE ID') || 'SITE_ID', getRawValue('SITE ID') || customer.siteId],
+            [getRawHeader('CLUSTER NAME') || 'CLUSTER_NAME', getRawValue('CLUSTER NAME')],
+            [getRawHeader('FDT CODE SURVEY') || 'FDT_CODE SURVEY', getRawValue('FDT CODE SURVEY') || customer.label || customer.username || idDisplay],
+            [getRawHeader('Check ID FDT') || 'Check ID FDT', getRawValue('Check ID FDT') || customer.id],
+            [getRawHeader('FDT LATITUDE') || 'FAT_LATITUDE', getRawValue('FDT LATITUDE') || customer.latitude],
+            [getRawHeader('FDT LONGITUDE') || 'FAT_LONGITUDE', getRawValue('FDT LONGITUDE') || customer.longitude],
+            [getRawHeader('Update FDT') || 'Update FDT', getRawValue('Update FDT')]
+        ]
+        : [
+            ['CITY', getRawValue('CITY') || customer.city],
+            ['PROVINCE', getRawValue('PROVINCE')],
+            ['SITE ID', getRawValue('SITE ID') || customer.siteId],
+            ['IOH BUSINESS AREA', getRawValue('IOH BUSINESS AREA')],
+            ['CLUSTER NAME', getRawValue('CLUSTER NAME')],
+            [
+                'FAT CODE OLD',
+                getRawValue('FAT CODE OLD') || customer.label || customer.username || idDisplay
+            ],
+            ['Check ID FAT', getRawValue('Check ID FAT') || customer.id],
+            ['FAT LATITUDE', getRawValue('FAT LATITUDE') || customer.latitude],
+            ['FAT LONGITUDE', getRawValue('FAT LONGITUDE') || customer.longitude],
+            ['Update FAT', getRawValue('Update FAT')],
             ['Update Installation', getRawValue('Update Installation')],
             [getRawHeader('Source Data'), getRawValue('Source Data')]
-        ])
-    ];
+        ];
     const markerRows = markerDetails.map(([label, value]) => `
                 <tr>
                     <td>${escapeHtml(label)}</td>
                     <td>${displayValue(value)}</td>
                 </tr>
     `).join('');
-    const portDetails = [
-        ...(isFdt ? [['Jumlah Splitter', getRawValue('Jumlah Splitter')]] : []),
-        ['Total Port', getRawValue('Total Port')],
-        ['Total Used', getRawValue('Total Used')],
-        ['Total Idle', getRawValue('Total Idle')],
-        [
-            getRawHeader(isFdt ? 'Status FDT' : 'Status FAT'),
-            getRawValue(isFdt ? 'Status FDT' : 'Status FAT') || customer.status
+    const portDetails = isFdt
+        ? [
+            ['Jumlah Splitter', getRawValue('Jumlah Splitter')],
+            [getRawHeader('Tipe Splitter') || 'Tipe Splitter', getRawValue('Tipe Splitter')],
+            ['Total Port', getRawValue('Total Port')],
+            ['Total Used', getRawValue('Total Used')],
+            ['Total Idle', getRawValue('Total Idle')],
+            [getRawHeader('Status FDT'), getRawValue('Status FDT') || customer.status]
         ]
-    ];
+        : [
+            ['Total Port', getRawValue('Total Port')],
+            ['Total Used', getRawValue('Total Used')],
+            ['Total Idle', getRawValue('Total Idle')],
+            [getRawHeader('Status FAT'), getRawValue('Status FAT') || customer.status]
+        ];
     const portHeaders = portDetails.map(([label]) =>
         `<th scope="col">${escapeHtml(label)}</th>`
     ).join('');
